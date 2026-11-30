@@ -2,7 +2,7 @@ import { authUserId } from './db.ts';
 import type { EdgeEnv } from './env.ts';
 import { bearer, isServiceRole } from './env.ts';
 import { json, readJson } from './http.ts';
-import { crmSyncTarget, loadOrderRows, loadUserRows, personId, pushCrmRows, type CrmRow } from './crm.ts';
+import { crmSyncTarget, loadOrderRows, loadUserRows, pushCrmRows, rowsForUser } from './crm.ts';
 
 export async function handleDeleteAccount(req: Request, env: EdgeEnv, fetchImpl: typeof fetch): Promise<Response> {
   if (req.method !== 'POST') return json({ reason: 'method' }, 405);
@@ -10,7 +10,18 @@ export async function handleDeleteAccount(req: Request, env: EdgeEnv, fetchImpl:
   const jwt = bearer(req.headers.get('authorization'));
   const userId = await authUserId(env.supabaseUrl, env.serviceKey, jwt, fetchImpl);
   if (!userId) return json({ reason: 'auth' }, 401);
-  const response = await fetchImpl(`${env.supabaseUrl.replace(/\/$/, '')}/auth/v1/admin/users/${userId}`, {
+  const base = env.supabaseUrl.replace(/\/$/, '');
+  const retained = await fetchImpl(`${base}/rest/v1/rpc/anonymize_account_for_retention`, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.serviceKey}`,
+      apikey: env.serviceKey,
+      'content-type': 'application/json',
+    },
+    body: JSON.stringify({ target: userId }),
+  });
+  if (!retained.ok) return json({ reason: 'retention' }, 500);
+  const response = await fetchImpl(`${base}/auth/v1/admin/users/${userId}`, {
     method: 'DELETE',
     headers: { Authorization: `Bearer ${env.serviceKey}`, apikey: env.serviceKey },
   });
@@ -54,11 +65,15 @@ export async function handleSyncMe(req: Request, env: EdgeEnv, fetchImpl: typeof
     const me = await fetchImpl(`${env.supabaseUrl.replace(/\/$/, '')}/auth/v1/user`, {
       headers: { Authorization: `Bearer ${jwt}`, apikey: env.serviceKey },
     });
-    const profile = me.ok ? await me.json() as { email?: string } : {};
-    const values: CrmRow['values'] = { external_id: personId(userId), kind: 'buyer', roles: ['buyer'] };
-    if (typeof profile.email === 'string' && profile.email) values.email = profile.email;
-    rows = [{ table: 'contacts', values }];
+    const profile = me.ok ? await me.json() as { email?: string; phone?: string } : {};
+    rows = rowsForUser({
+      userId,
+      email: typeof profile.email === 'string' ? profile.email : null,
+      phone: typeof profile.phone === 'string' ? profile.phone : null,
+      roles: ['buyer'],
+    });
   }
+  if (!rows) return json({ reason: 'not_found' }, 404);
   const pushed = await pushCrmRows(env, rows, fetchImpl);
   if (!pushed.ok) return json({ reason: 'crm' }, 502);
   return json({ ok: true, skipped: pushed.skipped }, pushed.skipped ? 202 : 200);

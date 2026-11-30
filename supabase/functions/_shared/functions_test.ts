@@ -62,6 +62,8 @@ Deno.test('le webhook déduplique dans payment_events et sépare les secrets', a
     if (url.includes('/order_payments')) {
       return Response.json([{ order_id: 'ord_1', buyer_id: 'b', seller_id: 's', seller_kind: 'home', status: 'paid', subtotal_cents: 2000, commission_cents: 200, total_cents: 2000 }]);
     }
+    if (url.includes('/accounting_ledger') && method === 'POST') return new Response(null, { status: 201 });
+    if (url.includes('/accounting_ledger') || url.includes('/refunds') || url.includes('/courier_jobs') || url.includes('/auth/v1/admin/users')) return Response.json([]);
     return new Response(url, { status: 500 });
   };
   const header = await sign('whsec_platform', body, now);
@@ -115,8 +117,9 @@ Deno.test('crm-sync refuse le client et ne lit que la base', async () => {
     body: JSON.stringify({ orderId: 'ord_1' }),
   }), { ...env, crmUrl: 'https://ppeovmfuhtidavdnrwxu.supabase.co', crmKey: 'crm_service' }, fetchImpl);
   assert(ok.status === 200, 'service sync');
-  assert(crmCalls === 4, 'rows from db');
+  assert(crmCalls === 6, 'food rows and partners');
   assert(crmBodies.every((body) => !body.includes('display_name') && !body.includes('email')), 'no null names');
+  assert(crmBodies.some((body) => body.includes('platform_fee_cents') && body.includes('cook_payout_cents') && body.includes('bissabi_drinks_ba')), 'financial order');
 });
 
 Deno.test('un upsert de commande n’envoie pas de nom vide', () => {
