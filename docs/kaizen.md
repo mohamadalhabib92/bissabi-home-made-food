@@ -91,3 +91,13 @@ Avant : les fonctions importaient `src/lib`, portaient `NOT_DEPLOYED`, et `crm-s
 Après : `Deno.serve`, code partagé sous `supabase/functions/_shared`, appels Stripe réels (PaymentIntent 10 %, compte Express, lien d’onboarding, remboursement avec `refund_application_fee` et `reverse_transfer`). Deux secrets de signature. `payment_events.event_id` est la déduplication. `crm-sync` n’accepte que la clé service et un id, puis lit la base. Nouvelle migration food pour les policies cuisine et coursier, et migration CRM pour exposer `bissabi_food`. Rien n’est déployé par ici.
 
 Fichiers : `supabase/functions/*`, `supabase/config.toml`, `supabase/migrations/20261127170000_rls_and_order_payments.sql`, `supabase/crm-migrations/20261127170000_expose_bissabi_food.sql`.
+
+## 2026-11-30 — phase 1 CRM Pro
+
+Avant : `crm-sync` écrivait acheteurs et vendeurs dans `bissabi_food` et ignorait les coursiers. Pas de partenaire unifié, pas de journal comptable. Supprimer un compte Auth butait sur les commandes ou les emportait.
+
+Après : partenaires `bissabi_erp` (`source_channel` hmf, entité `bissabi_drinks_ba`), rôles acheteur / cuisinier / traiteur / coursier, e-mail et téléphone normalisés. Un doublon ouvre `partner_merge_proposals` sans fusion. Un champ CRM déjà rempli n’est pas écrasé par vide. La commande pousse sous-total, livraison, commission 10 %, versement cuisinier, PaymentIntent, transfer, remboursement, CHF. Journal append-only `accounting_ledger` (capture, commission, frais Stripe s’ils sont dans `balance_transaction`, versement, remboursement, livraison). TVA nullable : Bissabi Drinks - BA n’est pas assujettie. La suppression anonymise les textes personnels et garde les écritures (CO 958f). Checkout, Connect et courses Stripe ne changent pas. Rien n’est déployé, rien n’est fusionné dans `main`.
+
+Fichiers : `supabase/functions/_shared/hub.ts`, `crm.ts`, `webhook.ts`, `accounts.ts`, `supabase/migrations/20261130120000_accounting_ledger.sql`, `supabase/crm-migrations/20261130120000_erp_partners.sql`.
+
+Tests : `src/lib/crmHub.test.ts`.

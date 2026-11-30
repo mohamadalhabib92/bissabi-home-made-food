@@ -1,6 +1,7 @@
 import { claimRow, restDelete, restGet, restWrite } from './db.ts';
 import { loadOrderRows, pushCrmRows } from './crm.ts';
 import type { EdgeEnv } from './env.ts';
+import { ledgerEntries, ledgerRow, readStripeFee, readStripeTransferId } from './hub.ts';
 import { json } from './http.ts';
 import { isConnectEvent, signatureMatches } from './signature.ts';
 
@@ -72,6 +73,7 @@ async function applyEvent(env: EdgeEnv, eventId: string, type: string, object: S
     const pi = typeof object.id === 'string' && object.id.startsWith('pi_')
       ? object.id
       : typeof object.payment_intent === 'string' ? object.payment_intent : null;
+    const delivery = Number.isInteger(deliveryCents) ? deliveryCents : 0;
     const wrote = await restWrite(base, key, 'order_payments?on_conflict=order_id', 'POST', {
       order_id: info.orderId,
       buyer_id: info.buyerId,
@@ -81,10 +83,25 @@ async function applyEvent(env: EdgeEnv, eventId: string, type: string, object: S
       subtotal_cents: subtotal,
       commission_cents: fee,
       total_cents: total,
-      delivery_cents: Number.isInteger(deliveryCents) ? deliveryCents : 0,
+      delivery_cents: delivery,
       stripe_payment_intent_id: pi,
     }, fetchImpl, 'resolution=merge-duplicates');
     if (!wrote) return false;
+    const feeInfo = readStripeFee(object);
+    const booked = await appendLedger(env, {
+      orderId: info.orderId,
+      buyerId: info.buyerId,
+      sellerId: info.sellerId,
+      subtotalCents: subtotal,
+      deliveryCents: delivery,
+      platformFeeCents: Number.isInteger(fee) ? fee : 0,
+      totalCents: total,
+      stripePaymentIntentId: pi,
+      stripeTransferId: readStripeTransferId(object),
+      stripeFeeCents: feeInfo?.feeCents ?? null,
+      stripeBalanceTransactionId: feeInfo?.balanceTransactionId ?? null,
+    }, fetchImpl);
+    if (!booked) return false;
     await restWrite(base, key, `orders?id=eq.${encodeURIComponent(info.orderId)}`, 'PATCH', { status: 'paid' }, fetchImpl);
     if (info.fulfilment === 'delivery') {
       await restWrite(base, key, 'courier_jobs?on_conflict=order_id', 'POST', {
@@ -104,12 +121,35 @@ async function applyEvent(env: EdgeEnv, eventId: string, type: string, object: S
     const updated = await restWrite(base, key, `order_payments?order_id=eq.${encodeURIComponent(info.orderId)}`, 'PATCH', { status: 'refunded' }, fetchImpl);
     await restWrite(base, key, `orders?id=eq.${encodeURIComponent(info.orderId)}`, 'PATCH', { status: 'refunded' }, fetchImpl);
     if (!updated) return false;
-    if (typeof object.id === 'string') {
+    const refundCents = num(object.amount) ?? num(object.amount_refunded) ?? 0;
+    const refundId = typeof object.id === 'string' ? object.id : null;
+    if (refundId) {
       await restWrite(base, key, 'refunds?on_conflict=refund_id', 'POST', {
-        refund_id: object.id,
+        refund_id: refundId,
         order_id: info.orderId,
-        amount_cents: num(object.amount) ?? num(object.amount_refunded) ?? 0,
+        amount_cents: refundCents,
       }, fetchImpl, 'resolution=merge-duplicates');
+    }
+    const payments = await restGet<{ buyer_id: string; seller_id: string; subtotal_cents: number; commission_cents: number; total_cents: number; delivery_cents?: number; stripe_payment_intent_id?: string | null }>(base, key, `order_payments?order_id=eq.${encodeURIComponent(info.orderId)}&select=buyer_id,seller_id,subtotal_cents,commission_cents,total_cents,delivery_cents,stripe_payment_intent_id`, fetchImpl);
+    const payment = payments?.[0];
+    if (payment) {
+      const feeInfo = readStripeFee(object);
+      const booked = await appendLedger(env, {
+        orderId: info.orderId,
+        buyerId: payment.buyer_id,
+        sellerId: payment.seller_id,
+        subtotalCents: payment.subtotal_cents,
+        deliveryCents: Number.isInteger(payment.delivery_cents) ? Number(payment.delivery_cents) : 0,
+        platformFeeCents: payment.commission_cents,
+        totalCents: payment.total_cents,
+        stripePaymentIntentId: payment.stripe_payment_intent_id ?? null,
+        stripeTransferId: readStripeTransferId(object),
+        stripeFeeCents: feeInfo?.feeCents ?? null,
+        stripeBalanceTransactionId: feeInfo?.balanceTransactionId ?? null,
+        refundId,
+        refundCents,
+      }, fetchImpl);
+      if (!booked) return false;
     }
     const rows = await loadOrderRows(env, info.orderId, fetchImpl);
     if (!rows) return true;
@@ -142,5 +182,14 @@ async function applyEvent(env: EdgeEnv, eventId: string, type: string, object: S
     }, fetchImpl, 'resolution=merge-duplicates');
   }
   void eventId;
+  return true;
+}
+
+async function appendLedger(env: EdgeEnv, input: Parameters<typeof ledgerEntries>[0], fetchImpl: typeof fetch): Promise<boolean> {
+  if (!env.supabaseUrl || !env.serviceKey) return false;
+  for (const entry of ledgerEntries(input)) {
+    const wrote = await restWrite(env.supabaseUrl, env.serviceKey, 'accounting_ledger?on_conflict=entry_key', 'POST', ledgerRow(entry), fetchImpl, 'resolution=ignore-duplicates');
+    if (!wrote) return false;
+  }
   return true;
 }

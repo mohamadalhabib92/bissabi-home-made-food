@@ -47,7 +47,7 @@ npx supabase link --project-ref qizhprlzeiqrngwpxjnd
 npx supabase db push
 ```
 
-Ça applique `supabase/migrations/20261127170000_rls_and_order_payments.sql` : vue `courier_jobs_open` sans codes, mises à jour cuisine et course, table `order_payments`, déclencheur d’inscription vers `crm-sync`. Ça n’applique pas `supabase/crm-migrations/`.
+Ça applique les migrations food encore en attente, dont `20261130120000_accounting_ledger.sql` : journal append-only, sans modifier `order_payments`. La suppression de compte appelle `anonymize_account_for_retention` avant d’effacer l’utilisateur Auth. Ça n’applique pas `supabase/crm-migrations/`.
 
 L’admin n’est pas un rôle d’inscription. Pour un compte déjà créé :
 
@@ -68,7 +68,15 @@ npx supabase db query --linked -f supabase/crm-migrations/20261127170000_expose_
 
 Le SQL donne l’usage à `service_role` et ajoute `bissabi_food` aux schémas exposés (`pgrst.db_schemas`). Si l’`alter role` est refusé, l’ajouter à la main : projet CRM → Data API → Exposed schemas → `bissabi_food`. Ne pas donner de droit de table à `anon`.
 
-`crm-sync` envoie `Accept-Profile` et `Content-Profile: bissabi_food`, le même choix que `createClient(url, key, { db: { schema: 'bissabi_food' } })`.
+Puis, toujours sur le projet CRM, le schéma unifié (non appliqué) :
+
+```bash
+npx supabase db query --linked -f supabase/crm-migrations/20261130120000_erp_partners.sql
+```
+
+Il crée `bissabi_erp.partners` et `bissabi_erp.partner_merge_proposals`, ajoute les montants financiers sur `bissabi_food.orders`, et expose aussi `bissabi_erp`. `anon` n’a aucun droit. Revenir ensuite au projet food avant de déployer les fonctions. Les fonctions de cette branche supposent ces deux fichiers : sans eux, `crm-sync` et le webhook répondent en erreur plutôt que d’écrire un journal incomplet.
+
+`crm-sync` envoie `Accept-Profile` et `Content-Profile: bissabi_food` pour les tables déjà là, et `bissabi_erp` pour `partners` et `partner_merge_proposals`.
 
 Revenir ensuite au projet food (`supabase link --project-ref qizhprlzeiqrngwpxjnd`) avant de déployer les fonctions.
 
@@ -149,16 +157,18 @@ Puis un nouveau build iOS et un nouvel export web. Sans ce drapeau, `serverMayCo
 
 Hors de ce dépôt. Le repo `mohamadalhabib92/bissabi-crm-pro` stocke aujourd’hui ses données sur l’appareil et importe du JSON. Ce dépôt-ci ne le modifie pas.
 
-Quand CRM Pro sera branché, il lira le projet `ppeovmfuhtidavdnrwxu`, schéma `bissabi_food` :
+Quand CRM Pro sera branché, il lira le projet `ppeovmfuhtidavdnrwxu` : `bissabi_food` pour la compatibilité, `bissabi_erp` pour les partenaires.
 
 | Table | Clé | Contenu |
 |---|---|---|
-| `bissabi_food.contacts` | `external_id` | Acheteur ou vendeur (`kind` = `buyer` ou `seller`), nom, e-mail |
+| `bissabi_food.contacts` | `external_id` | Acheteur, vendeur ou coursier (`kind`), nom, e-mail, téléphone |
 | `bissabi_food.sellers` | `external_id` | Vendeur, `kind` = `home` ou `caterer` |
-| `bissabi_food.orders` | `external_id` | `paid` ou `refunded`, CHF, centimes, `commission_cents` |
+| `bissabi_food.orders` | `external_id` | `paid` ou `refunded`, CHF, `subtotal_cents`, `delivery_cents`, `platform_fee_cents`, `cook_payout_cents`, PaymentIntent, transfer, remboursement |
+| `bissabi_erp.partners` | `external_id` | Acheteur, cuisinier, traiteur, coursier. `source_channel` = `hmf`, `entity_code` = `bissabi_drinks_ba`. TVA nulle. |
+| `bissabi_erp.partner_merge_proposals` | `(incoming_external_id, existing_partner_id, match_on)` | Même e-mail ou téléphone sur un autre partenaire. Pas de fusion automatique. |
 
-Les identifiants externes sont la clé d’idempotence. Un contact food `cook_1` est toujours `bissabi-food:seller:cook_1`.
+Les identifiants externes sont la clé d’idempotence : `bissabi-food:user:<id>` et `bissabi-food:order:<id>`. Le journal food `accounting_ledger` reste dans le projet food. Les relevés mensuels vendeur ne sont pas encore produits.
 
 La RLS ferme ces tables à `anon` et `authenticated`. CRM Pro aura besoin d’une clé qui peut lire ce schéma (clé service du projet CRM, ou une policy de lecture ajoutée plus tard dans CRM Pro). Cette clé ne va pas dans l’app food et n’est pas dans ce dépôt.
 
-Import JSON actuel : une ligne CRM Pro peut être reconstruite depuis ces trois tables (contact + vendeur + commandes du même `external_id`) le jour où CRM Pro ajoutera ce lecteur. Jusque-là, l’app food pousse, CRM Pro ne tire pas encore.
+Import JSON actuel : une ligne CRM Pro peut être reconstruite depuis ces tables le jour où CRM Pro ajoutera ce lecteur. Jusque-là, l’app food pousse, CRM Pro ne tire pas encore.
