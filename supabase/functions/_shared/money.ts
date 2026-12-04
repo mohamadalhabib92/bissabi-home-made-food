@@ -17,11 +17,13 @@ export function paymentIntentForm(input: {
   subtotalCents: number;
   deliveryCents?: number;
   fulfilment?: 'pickup' | 'delivery';
+  /** « seller » : le vendeur livre, les frais de livraison lui restent. Absent : ancien comportement. */
+  deliveryBy?: 'seller';
 }): URLSearchParams {
   const body = new URLSearchParams();
   body.set('amount', String(input.amountCents));
   body.set('currency', 'chf');
-  body.set('application_fee_amount', String(input.feeCents + (input.deliveryCents ?? 0)));
+  body.set('application_fee_amount', String(input.feeCents + (input.deliveryBy === 'seller' ? 0 : (input.deliveryCents ?? 0))));
   body.set('transfer_data[destination]', input.destination);
   body.append('payment_method_types[]', 'card');
   body.append('payment_method_types[]', 'twint');
@@ -33,6 +35,7 @@ export function paymentIntentForm(input: {
   body.set('metadata[subtotalCents]', String(input.subtotalCents));
   body.set('metadata[deliveryCents]', String(input.deliveryCents ?? 0));
   body.set('metadata[fulfilment]', input.fulfilment ?? 'pickup');
+  if (input.deliveryBy) body.set('metadata[deliveryBy]', input.deliveryBy);
   return body;
 }
 

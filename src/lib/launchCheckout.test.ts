@@ -66,14 +66,32 @@ test('le paiement du lancement n’appelle ni Stripe ni un serveur', () => {
   assert.equal(payment.simulated, true);
 });
 
-test('les écrans de commande ne proposent plus la livraison ni un Stripe actif', () => {
+test('la livraison n’apparaît au checkout que derrière le cadre légal, et sans Stripe actif', () => {
   const checkout = readFileSync(new URL('../app/checkout.tsx', import.meta.url), 'utf8');
   const cartScreen = readFileSync(new URL('../app/(tabs)/cart.tsx', import.meta.url), 'utf8');
-  assert.equal(checkout.includes("value: 'delivery'"), false);
   assert.equal(checkout.includes('Paiement sécurisé par Stripe'), false);
+  assert.equal(checkout.includes('sellerDeliveryEnabled'), true);
+  assert.equal(checkout.includes('canDeliver && canPickup ?'), true);
+  assert.equal(checkout.includes('handoffOptions'), false);
   assert.equal(cartScreen.includes("value: 'delivery'"), false);
+  assert.equal(cartScreen.includes('sellerDeliveryEnabled'), true);
   assert.equal(checkout.includes('launchPayment'), true);
   assert.equal(checkout.includes('prepareLaunchCheckout'), true);
+});
+
+test('la livraison offerte ouvre les créneaux livraison, sinon seul le retrait reste', () => {
+  assert.deepEqual([...checkoutOffer('delivery', true).selectable], ['pickup', 'delivery']);
+  assert.equal(checkoutOffer('delivery', true).promptPickup, false);
+  assert.equal(checkoutOffer('delivery', true).deliveryOffered, true);
+  assert.equal(checkoutOffer('delivery', false).promptPickup, true);
+  const slots = [
+    { id: 'both', modes: ['pickup', 'delivery'] as const },
+    { id: 'drop', modes: ['delivery'] as const },
+    { id: 'take', modes: ['pickup'] as const },
+  ];
+  assert.deepEqual(buyerVisibleSlots(slots, true).map((x) => x.id), ['both', 'drop', 'take']);
+  assert.deepEqual(buyerVisibleSlots(slots, false).map((x) => x.id), ['both', 'take']);
+  assert.deepEqual(buyerVisibleSlots(slots).map((x) => x.id), ['both', 'take']);
 });
 
 test('la position est décrite comme enregistrée localement, pas comme absente', () => {

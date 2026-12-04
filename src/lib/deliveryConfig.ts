@@ -1,3 +1,4 @@
+import { sellerDeliveryEnabled, type DeliveryProfile } from './deliveryModes';
 import { publicEnv } from './publicEnv';
 
 /** Centimes entiers, y compris 0. Absent ou illisible : la livraison reste cachée. */
@@ -21,4 +22,9 @@ export function handoffOptions(label: (fr: string, en: string) => string): { val
   const pickup = { value: 'pickup' as const, label: label('Retrait', 'Pickup') };
   if (!deliveryChoiceAvailable()) return [pickup];
   return [pickup, { value: 'delivery', label: label('Livraison (Vaud)', 'Delivery (Vaud)') }];
+}
+
+/** Livraison offerte aux acheteurs pour ce vendeur : cadre légal rempli, activée par lui, et un tarif défini. */
+export function deliveryOffered(cook: DeliveryProfile | null | undefined): boolean {
+  return sellerDeliveryEnabled(cook) && deliveryChoiceAvailable();
 }

@@ -1,6 +1,8 @@
 import { authUserId, restDelete, restGet, restInsert } from './db.ts';
 import type { EdgeEnv } from './env.ts';
 import { bearer } from './env.ts';
+import { deliveryGateMin, kitchenDeliveryBasis } from './delivery.ts';
+import type { KitchenDeliveryRow } from './delivery.ts';
 import { json, readJson } from './http.ts';
 import { configuredDeliveryCents, platformFeeCents } from './money.ts';
 import { createPaymentIntent } from './stripe.ts';
@@ -8,7 +10,8 @@ import { createPaymentIntent } from './stripe.ts';
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 type DishRow = { id: string; cook_id: string; title: string; price_chf: number | string; active: boolean };
-type KitchenRow = { id: string; cook_id: string; hygiene_passed: boolean; kind: string; canton: string };
+type KitchenRow = { id: string; cook_id: string; hygiene_passed: boolean; kind: string; canton: string } & KitchenDeliveryRow;
+const KITCHEN_COLUMNS = 'id,cook_id,hygiene_passed,kind,canton,delivers_by_seller,delivery_ofco_status,delivery_ofco_declared_at,no_onsite_service_attested,ladb_licence_status';
 type CookRow = { user_id: string; ofco_status: string };
 type AccountRow = { stripe_account_id: string | null };
 type AllergenRow = { dish_id: string; allergen: string };
@@ -57,14 +60,17 @@ export async function handleCreateOrder(req: Request, env: EdgeEnv, fetchImpl: t
   if (!userId) return json({ reason: 'auth' }, 401);
   const base = env.supabaseUrl;
   const key = env.serviceKey;
-  let kitchens = await restGet<KitchenRow>(base, key, `kitchens?id=eq.${cart.kitchenId}&select=id,cook_id,hygiene_passed,kind,canton`, fetchImpl);
+  let kitchens = await restGet<KitchenRow>(base, key, `kitchens?id=eq.${cart.kitchenId}&select=${KITCHEN_COLUMNS}`, fetchImpl);
   if (kitchens && kitchens.length === 0) {
-    kitchens = await restGet<KitchenRow>(base, key, `kitchens?cook_id=eq.${cart.kitchenId}&select=id,cook_id,hygiene_passed,kind,canton`, fetchImpl);
+    kitchens = await restGet<KitchenRow>(base, key, `kitchens?cook_id=eq.${cart.kitchenId}&select=${KITCHEN_COLUMNS}`, fetchImpl);
   }
   const kitchen = kitchens?.[0];
   if (!kitchens) return json({ reason: 'db' }, 500);
   if (!kitchen) return json({ reason: 'kitchen' }, 404);
   if (cart.delivery === 'delivery' && kitchen.canton !== 'VD') return json({ reason: 'delivery_undefined' }, 403);
+  // Livraison par le vendeur seulement : annonce OFCO de livreur, ou licence LADB de traiteur. Jamais par la plateforme.
+  const deliveryBasis = cart.delivery === 'delivery' ? kitchenDeliveryBasis(kitchen, deliveryGateMin(env.deliveryGateMin)) : null;
+  if (cart.delivery === 'delivery' && !deliveryBasis) return json({ reason: 'delivery_not_allowed' }, 403);
   const ids = cart.items.map((item) => item.dishId).join(',');
   const [dishes, allergens, cooks, accounts] = await Promise.all([
     restGet<DishRow>(base, key, `dishes?id=in.(${ids})&select=id,cook_id,title,price_chf,active`, fetchImpl),
@@ -95,6 +101,7 @@ export async function handleCreateOrder(req: Request, env: EdgeEnv, fetchImpl: t
     status: 'sent',
     slot_date: cart.slotDate,
     fulfilment: cart.delivery === 'delivery' ? 'delivery' : 'pickup',
+    ...(deliveryBasis ? { delivery_basis: deliveryBasis } : {}),
   }, fetchImpl);
   const orderId = created?.[0]?.id;
   if (!orderId) return json({ reason: 'db' }, 500);
@@ -131,6 +138,7 @@ export async function handleCreateOrder(req: Request, env: EdgeEnv, fetchImpl: t
     subtotalCents: subtotal,
     deliveryCents: carried,
     fulfilment: cart.delivery === 'delivery' ? 'delivery' : 'pickup',
+    deliveryBy: deliveryBasis ? 'seller' : undefined,
   }, `pi_${orderId}`, fetchImpl);
   if (!payment.ok) {
     await restDelete(base, key, `order_items?order_id=eq.${orderId}`, fetchImpl);

@@ -4,6 +4,7 @@ import { Avatar, DishCard, Pill, Stars } from '@/components/brand';
 import { useData, useL } from '@/lib/data';
 import { stamp } from '@/lib/dates';
 import { fmtKm } from '@/lib/geo';
+import { deliveryOffered } from '@/lib/deliveryConfig';
 import { buyerVisibleSlots } from '@/lib/launchCheckout';
 import { openSlotsFor, rating } from '@/lib/market';
 import { HYGIENE_CHECKLIST } from '@/lib/model';
@@ -50,7 +51,7 @@ export default function CookScreen() {
       <Body>{cook.bio}</Body>
       <Spacer />
       <H2>{L('Ses plats', 'Dishes')}</H2>
-      {mine.length ? mine.map((x) => <DishCard key={x.id} dish={x} distance={d} nextSlot={openSlotsFor(x, buyerVisibleSlots(slots))[0]} onPress={() => router.push(`/dish/${x.id}`)} />) : <Muted>{L('Aucun plat actif.', 'No active dish.')}</Muted>}
+      {mine.length ? mine.map((x) => <DishCard key={x.id} dish={x} distance={d} nextSlot={openSlotsFor(x, buyerVisibleSlots(slots, (s) => deliveryOffered(cook)))[0]} onPress={() => router.push(`/dish/${x.id}`)} />) : <Muted>{L('Aucun plat actif.', 'No active dish.')}</Muted>}
       <H2>{L('Avis publiés', 'Published reviews')}</H2>
       {pub.length ? pub.map((x) => (
         <Card key={x.id}>

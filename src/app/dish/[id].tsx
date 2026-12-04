@@ -8,6 +8,7 @@ import { splitAllergens } from '@/lib/dishPublish';
 import { useData, useL } from '@/lib/data';
 import { dayLabel } from '@/lib/dates';
 import { fmtKm, zoneOf } from '@/lib/geo';
+import { deliveryOffered } from '@/lib/deliveryConfig';
 import { buyerVisibleSlots } from '@/lib/launchCheckout';
 import { saleBlock } from '@/lib/saleGate';
 import { openSlotsFor, rating } from '@/lib/market';
@@ -28,7 +29,7 @@ export default function DishScreen() {
   const dish = dishes.find((d) => d.id === id);
   if (!dish) return <Screen><Empty icon="help-circle-outline" title={L('Plat introuvable', 'Dish not found')} text={L('Il a peut-être été retiré par son cuisinier.', 'It may have been removed by its cook.')} /></Screen>;
   const cook = cooks.find((c) => c.id === dish.cookId);
-  const open = openSlotsFor(dish, buyerVisibleSlots(slots));
+  const open = openSlotsFor(dish, buyerVisibleSlots(slots, (s) => deliveryOffered(cooks.find((c) => c.id === s.cookId))));
   const d = cook ? distanceTo(cook) : null;
   const r = cook ? rating(reviews, cook.id) : { avg: 0, count: 0 };
   const fav = favorites.dishes.includes(dish.id);
@@ -89,7 +90,7 @@ export default function DishScreen() {
             <Avatar cook={cook} size={48} />
             <View style={{ flex: 1 }}>
               <Text style={{ color: t.text, fontWeight: '700', fontSize: 16 }}>{cook.name}</Text>
-              <Muted>{cook.commune}{d != null ? ` · ${fmtKm(d)}` : ''} · {L('Retrait uniquement', 'Pickup only')}</Muted>
+              <Muted>{cook.commune}{d != null ? ` · ${fmtKm(d)}` : ''} · {deliveryOffered(cook) ? L('Retrait ou livraison', 'Pickup or delivery') : L('Retrait uniquement', 'Pickup only')}</Muted>
               {r.count ? <Row gap={6}><Stars value={r.avg} /><Muted>({r.count})</Muted></Row> : null}
             </View>
           </Row>

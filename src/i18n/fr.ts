@@ -77,11 +77,11 @@ export const fr = {
   preserveUnreadable: 'La copie de récupération n’a pas pu être lue. Elle n’a pas été réécrite.',
   preserveNoCopy: 'Aucune copie de récupération sur cet appareil.',
   preservePurged: 'Copie de récupération effacée de cet appareil.',
-  pickupOnlyTitle: 'Retrait uniquement pour cette commande',
+  pickupOnlyTitle: 'Retrait uniquement pour ce vendeur',
   pickupOnlyBody:
-    'La livraison n’est pas proposée au lancement. Choisissez un créneau de retrait. Le panier, les adresses et les commandes déjà enregistrées ne sont pas modifiés.',
+    'Ce vendeur ne propose pas la livraison. Choisissez un créneau de retrait. Le panier, les adresses et les commandes déjà enregistrées ne sont pas modifiés.',
   deliveryKept:
-    'Un réglage « livraison » est déjà enregistré sur cette fiche. Il n’est pas proposé aux nouvelles commandes et il n’est pas effacé.',
+    'Un réglage « livraison » est enregistré sur cette fiche. Il n’est offert aux clients que si l’annonce OFCO de livreur (ou la licence de traiteur) est déclarée. Il n’est pas effacé.',
   locationStored: LOCATION_STORED_FR,
   paymentLaunch: 'Paiement simulé pour ce lancement : aucun débit et aucun serveur de paiement.',
   paymentLaunchPrivacy:
