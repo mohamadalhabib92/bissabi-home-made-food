@@ -17,6 +17,10 @@ test('le démarrage charge ExpoFont sans l’ancien cœur natif', () => {
   const font = lock.packages['node_modules/expo-font']?.version ?? '';
   assert.equal(fontLaunchSafe(core, font), true);
   assert.equal(fontLaunchSafe('58.0.26', '58.0.12'), false);
+  const coreApi = readFileSync(new URL('../../node_modules/expo-modules-core/ios/Core/Protocols/AnyModule.swift', import.meta.url), 'utf8');
+  const fontPod = readFileSync(new URL('../../node_modules/expo-font/ios/ExpoFont.podspec', import.meta.url), 'utf8');
+  assert.match(coreApi, /static var _classTypes/);
+  assert.match(fontPod, /s\.dependency 'ExpoModulesCore'/);
   const layout = readFileSync(new URL('../app/_layout.tsx', import.meta.url), 'utf8');
   const fonts = readFileSync(new URL('../ui/fonts.tsx', import.meta.url), 'utf8');
   assert.match(layout, /<FontProvider>/);

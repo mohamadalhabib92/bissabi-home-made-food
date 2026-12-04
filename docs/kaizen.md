@@ -68,9 +68,11 @@ Tests : `src/lib/saleGate.test.ts`.
 
 Avant : le test de versions comparait `expo-font` et `expo-modules-core` dans le lockfile. Il ne vérifiait pas que l’écran racine charge bien la police par `useFonts`.
 
-Après : le test de fumée exige un cœur au moins 58.0.30 (celui qui exporte `_classTypes`), `expo-font` 58.0.12, `FontProvider` dans la racine, et un repli sur la police système si le chargement échoue. Un cœur 58.0.26 est refusé, comme les builds 13 et 14.
+Après : le test de fumée exige un cœur au moins 58.0.30 (celui qui exporte `_classTypes`), `expo-font` 58.0.12, `FontProvider` dans la racine, et un repli sur la police système si le chargement échoue. Un cœur 58.0.26 est refusé, comme les builds 13 et 14. Il lit aussi `_classTypes` dans le paquet installé et la dépendance `ExpoModulesCore` du pod ExpoFont.
 
-Fichiers : `src/lib/startupFont.test.ts`.
+La CI du 4 décembre refusait encore `expo install --check` : le registre demande maintenant `expo` ~58.1.1. Alignement sans toucher aux identifiants de signature : `expo` 58.1.1, `@expo/metro-runtime` 58.0.18, `expo-location` 58.0.24, `expo-router` 58.0.34, `expo-splash-screen` 58.0.15. `expo-font` reste 58.0.12. `expo-modules-core` passe de 58.1.0 à 58.2.1.
+
+Fichiers : `src/lib/startupFont.test.ts`, `src/lib/expoSdk.test.ts`, `package.json`, `package-lock.json`.
 
 Tests : `src/lib/startupFont.test.ts`.
 
