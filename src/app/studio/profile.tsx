@@ -58,7 +58,7 @@ export default function CookProfile() {
       {sugg.length ? <Row wrap>{sugg.map((s) => <Chip key={s.npa + s.name} label={s.name} onPress={() => setCommune(s.name)} />)}</Row> : null}
       <Field label={L('Présentation', 'About you')} value={bio} onChangeText={setBio} multiline placeholder={L('Votre histoire, vos spécialités, votre façon de cuisiner… (20 caractères min.)', 'Your story, specialities, how you cook… (20 chars min.)')} />
       <Toggle label={L('Ma cuisine est halal (déclaration)', 'My kitchen is halal (declaration)')} value={halal} onChange={setHalal} hint={L('Engagement personnel, non certifié par Bissabi.', 'Personal commitment, not certified by Bissabi.')} />
-      {delivers ? <Muted>{t('deliveryKept')}</Muted> : null}
+      {myCook ? <Button variant="secondary" icon="bicycle-outline" title={L('Livraison et annonces OFCO', 'Delivery and OFCO notifications')} onPress={() => router.push('/studio/delivery')} /> : <Muted>{L('Après l’enregistrement du profil : annonces OFCO et livraison.', 'After saving your profile: OFCO notifications and delivery.')}</Muted>}
       <Muted>{L('Langues parlées', 'Languages spoken')}</Muted>
       <Row wrap>{['fr', 'en', 'de', 'it', 'es', 'ar', 'wo'].map((k) => <Chip key={k} label={k.toUpperCase()} active={langs.includes(k)} onPress={() => setLangs((l) => (l.includes(k) ? l.filter((x) => x !== k) : [...l, k]))} />)}</Row>
       <Spacer h={8} />

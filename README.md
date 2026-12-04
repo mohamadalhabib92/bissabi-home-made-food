@@ -3,7 +3,7 @@
 **La saveur du partage — cuisine de quartier authentique par Bissabi**
 
 Place de marché de cuisine maison entre voisins : des cuisinier·ère·s du quartier proposent leurs plats,
-les client·e·s **commandent à l’avance** sur un créneau de **retrait**. La livraison n’est pas proposée aux nouvelles commandes (décision de lancement du 6 novembre 2026). Les commandes, paniers et adresses déjà enregistrés restent en l’état. Ce n’est pas un service de livraison
+les client·e·s **commandent à l’avance** sur un créneau de **retrait** ou, si le vendeur est en règle, de **livraison par le vendeur** (réponse de la Police cantonale du commerce du 3 décembre 2026 : annonce OFCO de livreur, ou licence LADB de traiteur ; Bissabi ne livre pas ; voir `docs/delivery-modes.md`). Les commandes, paniers et adresses déjà enregistrés restent en l’état. Ce n’est pas un service de livraison
 de restaurants (délai minimum de 24 h par défaut). Pas de livraison de boissons.
 
 Application Expo (iOS / Android) **et** PWA installable (GitHub Pages, `/bissabi-home-made-food/`).
@@ -15,7 +15,7 @@ Identité : rouge `#C8152A`, vert `#1A4D2E`, or `#C9A84C`, crème `#FAF8F2` ; lo
 - **Découvrir** : plats et cuisiniers proches, rayon **1 à 5 km** (GPS arrondi à ~100 m, enregistré dans les préférences de cet appareil, avec repli sur le choix d’une commune), filtre **Halal** (déclaration du cuisinier, non certifiée), recherche, cuisines, favoris.
 - **Fiche plat** : allergènes (14 allergènes majeurs, obligatoires), portion, prochains créneaux, signalement.
 - **Panier** (un cuisinier par commande), détail ligne par ligne : **plats**. La commission de **10 %** est retenue sur le cuisinier, pas ajoutée au total. Au lancement le retrait n’ajoute pas de frais de livraison.
-- **Commande** : créneau de retrait seulement, note, accusé de lecture des allergènes. Un panier qui visait la livraison invite à choisir un retrait, sans réécrire l’historique.
+- **Commande** : créneau de retrait, ou de livraison par le vendeur lorsqu’il l’a activée avec son annonce OFCO de livreur (ou sa licence de traiteur). Sinon un panier qui visait la livraison invite à choisir un retrait, sans réécrire l’historique. Note, accusé de lecture des allergènes.
 - **Paiement** : **simulation** sur cet appareil (option démo pour simuler un refus). Aucun appel Stripe ni serveur au lancement.
 - **Suivi** : statuts (paiement → en attente du cuisinier → acceptée → en préparation → prête → terminée / refusée / annulée), historique, **reçu téléchargeable** avec mentions de l’entreprise.
 - **Avis** soumis à **modération** avant publication ; support / signalement.

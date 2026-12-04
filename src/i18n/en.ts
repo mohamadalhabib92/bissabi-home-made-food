@@ -77,11 +77,11 @@ export const en: Record<MsgKey, string> = {
   preserveUnreadable: 'The recovery copy could not be read. It was not rewritten.',
   preserveNoCopy: 'No recovery copy on this device.',
   preservePurged: 'Recovery copy erased from this device.',
-  pickupOnlyTitle: 'Pickup only for this order',
+  pickupOnlyTitle: 'Pickup only for this seller',
   pickupOnlyBody:
-    'Delivery is not offered at launch. Choose a pickup slot. The cart, addresses and orders already saved are left as they are.',
+    'This seller does not offer delivery. Choose a pickup slot. The cart, addresses and orders already saved are left as they are.',
   deliveryKept:
-    'A “delivery” setting is already saved on this profile. It is not offered for new orders and it is not erased.',
+    'A “delivery” setting is saved on this profile. It is only offered to customers once the OFCO delivery-person notification (or the caterer licence) is declared. It is not erased.',
   locationStored: LOCATION_STORED_EN,
   paymentLaunch: 'Simulated payment for this launch: no charge and no payment server.',
   paymentLaunchPrivacy:
