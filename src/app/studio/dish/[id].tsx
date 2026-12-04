@@ -7,6 +7,7 @@ import { useI18n } from '@/i18n';
 import { confirmAsk } from '@/lib/confirm';
 import { useData, useL } from '@/lib/data';
 import { allergensFromStatus, publishIssues, statusFromDish, type AllergenDraft, type PublishIssue } from '@/lib/dishPublish';
+import { publishGuard } from '@/lib/saleGate';
 import { ALLERGENS, CUISINES, type Allergen, type AllergenLevel, type AnimalOrigin, type Cuisine, type Dish, type Ingredient } from '@/lib/model';
 import { MIN_LEAD_HOURS } from '@/lib/pricing';
 import { uid } from '@/lib/storage';
@@ -69,7 +70,8 @@ export default function DishEditor() {
     price: !(p >= 2 && p <= 200) ? L('Prix par portion entre CHF 2 et 200', 'Price per portion between CHF 2 and 200') : undefined,
     lead: !(lh >= MIN_LEAD_HOURS && lh <= 168) ? L(`Entre ${MIN_LEAD_HOURS} et 168 h`, `Between ${MIN_LEAD_HOURS} and 168 h`) : undefined,
   };
-  const valid = !Object.values(errs).some(Boolean) && description.trim().length >= 10 && allergenOk && (!active || issues.length === 0);
+  const guard = publishGuard({ allergenStatus: status }, myCook);
+  const valid = !Object.values(errs).some(Boolean) && description.trim().length >= 10 && allergenOk && (!active || (issues.length === 0 && !guard));
   const levelLabel = (level: AllergenLevel) => (level === 'present' ? t('allergenPresent') : level === 'traces' ? t('allergenTraces') : t('allergenAbsent'));
   const setLevel = (key: Allergen, level: AllergenLevel) => setStatus((s) => ({ ...s, [key]: level }));
   const markNone = (v: boolean) => {
@@ -183,8 +185,8 @@ export default function DishEditor() {
         <Button small variant="ghost" icon="add" title={L('Ajouter un ingrédient', 'Add ingredient')} onPress={() => setIngs((l) => [...l, { name: '', qty: '', unit: 'g' }])} />
       </Card>
       <Toggle label={L('Plat visible (actif)', 'Dish visible (active)')} value={active} onChange={setActive} />
-      {active && issues.length ? (
-        <Notice tone="warning" title={t('publishBlocked')} text={issues.map((i) => t(ISSUE_KEY[i])).join(' · ')} />
+      {active && (issues.length || guard) ? (
+        <Notice tone="warning" title={t('publishBlocked')} text={[...issues.map((i) => t(ISSUE_KEY[i])), guard === 'hygiene' ? L('Les 8 points d’hygiène doivent être attestés.', 'All 8 hygiene points must be attested.') : null].filter(Boolean).join(' · ')} />
       ) : null}
       <Button title={L('Enregistrer le plat', 'Save dish')} disabled={!valid} onPress={save} />
       {ex ? <><Spacer h={8} /><Button variant="danger" title={L('Supprimer le plat', 'Delete dish')} onPress={() => confirmAsk(L('Supprimer ce plat ?', 'Delete this dish?'), () => { setDishes((l) => l.filter((x) => x.id !== ex.id)); router.back(); })} /></> : null}

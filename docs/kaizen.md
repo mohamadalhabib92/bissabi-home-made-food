@@ -39,3 +39,41 @@ Tests : `src/lib/pricing.test.ts`.
 ### Bloquant
 
 Le paiement Stripe Connect (PR #8, TWINT et cartes) n’est pas intégré. Le branchement demande le module natif et un serveur. Rien n’est encaissé.
+
+## 2026-12-04
+
+Commission laissée à 10 % dans le code. Mohamed doit encore trancher 10 % ou 15 %. Aucune migration hébergée. `main` n’est pas fusionné.
+
+### 1. Garde de publication : 14 allergènes et 8 points d’hygiène
+
+Avant : le test de vente couvrait le blocage à l’achat. Le studio pouvait encore enregistrer un plat actif sans les 8 points d’hygiène.
+
+Après : `publishGuard` refuse la publication tant que les 14 allergènes ne sont pas chacun Présent, Traces ou Absent, ou tant que les 8 points ne sont pas attestés. Une fiche déjà enregistrée n’est pas réécrite toute seule. Le bouton Enregistrer reste fermé si le plat est marqué visible et que la garde échoue.
+
+Fichiers : `src/lib/saleGate.ts`, `src/lib/saleGate.test.ts`, `src/app/studio/dish/[id].tsx`.
+
+Tests : `src/lib/saleGate.test.ts`.
+
+### 2. Badge OFCO
+
+Avant : le badge vert « Annonce OFCO (VD) » n’apparaissait que pour `ofco_verified`. Un dossier en attente ne montrait rien.
+
+Après : le badge vert reste réservé à la validation admin (`ofco_verified`). `pending` et `identity_verified` affichent « En cours de vérification ». `none` et une fiche sans statut ne montrent pas de badge. Le champ stocké n’est pas modifié.
+
+Fichiers : `src/lib/saleGate.ts`, `src/app/cook/[id].tsx`.
+
+Tests : `src/lib/saleGate.test.ts`.
+
+### 3. Fumée de démarrage ExpoFont
+
+Avant : le test de versions comparait `expo-font` et `expo-modules-core` dans le lockfile. Il ne vérifiait pas que l’écran racine charge bien la police par `useFonts`.
+
+Après : le test de fumée exige un cœur au moins 58.0.30 (celui qui exporte `_classTypes`), `expo-font` 58.0.12, `FontProvider` dans la racine, et un repli sur la police système si le chargement échoue. Un cœur 58.0.26 est refusé, comme les builds 13 et 14.
+
+Fichiers : `src/lib/startupFont.test.ts`.
+
+Tests : `src/lib/startupFont.test.ts`.
+
+### Bloquant
+
+Mohamed n’a pas tranché 10 % contre 15 %. Le code reste à 10 %. Pas de build, pas de migration appliquée.

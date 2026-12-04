@@ -7,7 +7,7 @@ import { fmtKm } from '@/lib/geo';
 import { buyerVisibleSlots } from '@/lib/launchCheckout';
 import { openSlotsFor, rating } from '@/lib/market';
 import { HYGIENE_CHECKLIST } from '@/lib/model';
-import { ofcoBadgeVisible, saleBlock } from '@/lib/saleGate';
+import { ofcoBadge, saleBlock } from '@/lib/saleGate';
 import { Body, Button, Card, Empty, H1, H2, IconButton, Muted, Row, Screen, Spacer } from '@/ui/kit';
 
 export default function CookScreen() {
@@ -39,7 +39,8 @@ export default function CookScreen() {
         {cook.halalKitchen ? <Pill label={L('Cuisine halal (déclarée)', 'Halal kitchen (declared)')} tone="green" /> : null}
         <Pill label={L('Retrait', 'Pickup')} tone="gold" />
         <Pill label={`${L('Checklist hygiène', 'Hygiene checklist')} ${checked}/${HYGIENE_CHECKLIST.length} (${L('auto-déclarée', 'self-declared')})`} />
-        {ofcoBadgeVisible(cook.ofcoStatus) ? <Pill label={L('Annonce OFCO (VD)', 'OFCO notification (VD)')} tone="green" /> : null}
+        {ofcoBadge(cook.ofcoStatus) === 'verified' ? <Pill label={L('Annonce OFCO (VD)', 'OFCO notification (VD)')} tone="green" /> : null}
+        {ofcoBadge(cook.ofcoStatus) === 'review' ? <Pill label={L('En cours de vérification', 'Verification in progress')} /> : null}
         {cook.languages.map((x) => <Pill key={x} label={x.toUpperCase()} />)}
         {cook.demo ? <Pill label="démo" /> : null}
       </Row>

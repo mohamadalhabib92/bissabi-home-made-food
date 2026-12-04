@@ -1,5 +1,5 @@
 import { checklistDone } from './cookutil';
-import { ALLERGENS, type AllergenLevel, type Dish, type OfcoStatus } from './model';
+import { ALLERGENS, HYGIENE_CHECKLIST, type AllergenLevel, type Dish, type OfcoStatus } from './model';
 
 const LEVELS = new Set<AllergenLevel>(['present', 'traces', 'absent']);
 
@@ -31,4 +31,23 @@ export function saleBlock(
 /** Badge « Annonce OFCO (VD) » seulement après validation admin. Jamais pour pending ou absent. */
 export function ofcoBadgeVisible(status: OfcoStatus | null | undefined): boolean {
   return status === 'ofco_verified';
+}
+
+export type OfcoBadge = 'verified' | 'review';
+
+/** verified = admin. review = dossier déposé, pas encore validé. none = pas de badge. */
+export function ofcoBadge(status: OfcoStatus | null | undefined): OfcoBadge | null {
+  if (status === 'ofco_verified') return 'verified';
+  if (status === 'pending' || status === 'identity_verified') return 'review';
+  return null;
+}
+
+/** Publication : les 14 allergènes et les 8 points d’hygiène. Rien n’est réécrit tout seul. */
+export function publishGuard(
+  dish: Pick<Dish, 'allergenStatus'>,
+  cook: { checklist?: Record<string, boolean> } | null | undefined,
+): 'allergens' | 'hygiene' | null {
+  if (ALLERGENS.length !== 14 || !allergenDeclarationComplete(dish)) return 'allergens';
+  if (HYGIENE_CHECKLIST.length !== 8 || !hygieneReady(cook)) return 'hygiene';
+  return null;
 }
