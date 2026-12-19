@@ -1,4 +1,4 @@
-import { authUserId, restDelete, restGet, restInsert } from './db.ts';
+import { authUserId, restGet, restInsert, restWrite } from './db.ts';
 import type { EdgeEnv } from './env.ts';
 import { bearer } from './env.ts';
 import { deliveryGateMin, kitchenDeliveryBasis } from './delivery.ts';
@@ -113,15 +113,13 @@ export async function handleCreateOrder(req: Request, env: EdgeEnv, fetchImpl: t
     unit_price_cents: line.unitCents,
   })), fetchImpl);
   if (!itemsInserted || itemsInserted.length !== lines.length) {
-    await restDelete(base, key, `order_items?order_id=eq.${orderId}`, fetchImpl);
-    await restDelete(base, key, `orders?id=eq.${orderId}`, fetchImpl);
+    await preserveFailedOrder(base, key, orderId, 'order_items', fetchImpl);
     return json({ reason: 'db' }, 500);
   }
   if (cart.delivery === 'delivery') {
     const addressed = await restInsert<{ order_id: string }>(base, key, 'order_addresses', { order_id: orderId, address: cart.address }, fetchImpl);
     if (!addressed) {
-      await restDelete(base, key, `order_items?order_id=eq.${orderId}`, fetchImpl);
-      await restDelete(base, key, `orders?id=eq.${orderId}`, fetchImpl);
+      await preserveFailedOrder(base, key, orderId, 'order_address', fetchImpl);
       return json({ reason: 'db' }, 500);
     }
   }
@@ -141,8 +139,7 @@ export async function handleCreateOrder(req: Request, env: EdgeEnv, fetchImpl: t
     deliveryBy: deliveryBasis ? 'seller' : undefined,
   }, `pi_${orderId}`, fetchImpl);
   if (!payment.ok) {
-    await restDelete(base, key, `order_items?order_id=eq.${orderId}`, fetchImpl);
-    await restDelete(base, key, `orders?id=eq.${orderId}`, fetchImpl);
+    await preserveFailedOrder(base, key, orderId, 'stripe', fetchImpl);
     return json({ reason: 'stripe' }, 502);
   }
   return json({
@@ -150,4 +147,24 @@ export async function handleCreateOrder(req: Request, env: EdgeEnv, fetchImpl: t
     clientSecret: payment.body.client_secret ?? null,
     paymentIntentId: payment.body.id ?? null,
   }, 200);
+}
+
+/** Conserve la ligne : statut `failed` et motif. Aucun DELETE. */
+async function preserveFailedOrder(
+  base: string,
+  key: string,
+  orderId: string,
+  reason: string,
+  fetchImpl: typeof fetch,
+): Promise<void> {
+  const failedAt = new Date().toISOString();
+  const detailed = await restWrite(base, key, `orders?id=eq.${encodeURIComponent(orderId)}`, 'PATCH', {
+    status: 'failed',
+    failure_reason: reason,
+    failed_at: failedAt,
+  }, fetchImpl);
+  if (detailed) return;
+  await restWrite(base, key, `orders?id=eq.${encodeURIComponent(orderId)}`, 'PATCH', {
+    status: 'failed',
+  }, fetchImpl);
 }
