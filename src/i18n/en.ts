@@ -86,4 +86,7 @@ export const en: Record<MsgKey, string> = {
   paymentLaunch: 'Simulated payment for this launch: no charge and no payment server.',
   paymentLaunchPrivacy:
     'Payment for this launch is a simulation on this device. No card is sent. Stripe is not active.',
+  launchClosedTitle: 'Payment unavailable',
+  launchClosedBody:
+    'Live payment is not open. No order was created and no charge was made. Try again later.',
 };

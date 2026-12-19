@@ -86,6 +86,9 @@ export const fr = {
   paymentLaunch: 'Paiement simulé pour ce lancement : aucun débit et aucun serveur de paiement.',
   paymentLaunchPrivacy:
     'Le paiement de ce lancement est une simulation sur cet appareil. Aucune carte n’est envoyée. Stripe n’est pas actif.',
+  launchClosedTitle: 'Paiement indisponible',
+  launchClosedBody:
+    'Le paiement réel n’est pas ouvert. Aucune commande n’a été créée et aucun débit n’a été fait. Réessayez plus tard.',
 } as const;
 
 export type MsgKey = keyof typeof fr;

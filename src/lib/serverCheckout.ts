@@ -60,7 +60,7 @@ export async function refreshPaidStatus(orderId: string): Promise<'paid' | 'pend
   for (let attempt = 0; attempt < 5; attempt += 1) {
     const { data } = await sb.from('orders').select('status').eq('id', orderId).maybeSingle();
     if (data?.status === 'paid') return 'paid';
-    if (data?.status === 'refunded' || data?.status === 'payment_failed') return 'failed';
+    if (data?.status === 'refunded' || data?.status === 'payment_failed' || data?.status === 'failed') return 'failed';
     await new Promise((resolve) => setTimeout(resolve, 1000));
   }
   return 'pending';

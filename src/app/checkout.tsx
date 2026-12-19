@@ -11,6 +11,7 @@ import { dayLabel, hoursUntil } from '@/lib/dates';
 import { buyerVisibleSlots, launchPayment, prepareLaunchCheckout } from '@/lib/launchCheckout';
 import { courierFeeChf, deliveryChoiceAvailable } from '@/lib/deliveryConfig';
 import { basisLabel, deliveryEligibility, sellerDeliveryEnabled } from '@/lib/deliveryModes';
+import { allowsLocalDemoAfterServer } from '@/lib/checkoutPayment';
 import { createServerOrder, holdClientSecret, refreshPaidStatus, serverCartReady } from '@/lib/serverCheckout';
 import { PayOrder } from '@/components/PayOrder';
 import { saleBlock } from '@/lib/saleGate';
@@ -43,6 +44,7 @@ export default function Checkout() {
   const [sheet, setSheet] = useState<{ secret: string; serverOrderId: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [launchClosed, setLaunchClosed] = useState(false);
   const lines = cart.lines.map((l) => ({ ...l, dish: dishes.find((d) => d.id === l.dishId)! })).filter((l) => l.dish);
   const portions = lines.reduce((s, l) => s + l.qty, 0);
   const lead = Math.max(MIN_LEAD_HOURS, ...lines.map((l) => l.dish.leadHours));
@@ -76,7 +78,7 @@ export default function Checkout() {
   ].filter(Boolean) as string[];
   const submit = async () => {
     if (problems.length || !slot) return;
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setLaunchClosed(false);
     setPrefs((p) => ({ ...p, buyerName: name.trim() }));
     if (serverCartReady(cook.id, lines.map((l) => l.dishId))) {
       const remote = await createServerOrder({
@@ -97,7 +99,13 @@ export default function Checkout() {
         setSheet({ secret: remote.clientSecret, serverOrderId: remote.orderId });
         return;
       }
-      if (remote.reason !== 'launch_closed' && remote.reason !== 'device_only') {
+      if (remote.reason === 'launch_closed') {
+        setBusy(false);
+        setLaunchClosed(true);
+        setError(tr('launchClosedBody'));
+        return;
+      }
+      if (!allowsLocalDemoAfterServer(remote.reason)) {
         setBusy(false);
         setError(L('Le paiement n’a pas pu être ouvert.', 'Payment could not be started.'));
         return;
@@ -175,7 +183,7 @@ export default function Checkout() {
       <Toggle label={allergenKeys.length ? L(`J’ai lu les allergènes : ${allergenKeys.length} déclaré(s) dans ma commande`, `I read the allergens: ${allergenKeys.length} declared in my order`) : L('J’ai lu les informations allergènes', 'I read the allergen information')} value={ack} onChange={setAck} />
       {launchPayment().simulated ? <Toggle label={L('Démo : simuler un refus de carte', 'Demo: simulate a card decline')} value={demoFail} onChange={setDemoFail} hint={L('Pour tester la gestion d’échec de paiement. Aucun débit.', 'To test payment-failure handling. No charge.')} /> : null}
       {problems.length ? <Muted style={{ marginBottom: 8 }}>{problems.join(' · ')}</Muted> : null}
-      {error ? <Notice tone="danger" title={error} /> : null}
+      {launchClosed ? <Notice tone="danger" title={tr('launchClosedTitle')} text={tr('launchClosedBody')} /> : error ? <Notice tone="danger" title={error} /> : null}
       {sheet ? <PayOrder clientSecret={sheet.secret} onDone={finishSheet} /> : <Button icon="lock-closed-outline" title={`${launchPayment().simulated ? L('Payer (simulation)', 'Pay (simulation)') : L('Payer', 'Pay')} · CHF ${q.total.toFixed(2)}`} disabled={!!problems.length} loading={busy} onPress={submit} />}
       <Muted style={{ marginTop: 8, fontSize: 12 }}>{tr('paymentLaunch')}</Muted>
     </Screen>
