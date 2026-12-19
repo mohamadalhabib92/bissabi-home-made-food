@@ -56,6 +56,23 @@ export type Cook = {
   canton?: string;
   /** Absent sur les fiches existantes : aucun badge n'est affiché. */
   ofcoStatus?: OfcoStatus;
+  /**
+   * Livraison (réponse PCC du 3.12.2026). Tous additifs : une fiche sans ces champs se lit « none ».
+   * `delivers` = le vendeur livre lui-même. Il n’est offert aux acheteurs que si le cadre légal est rempli.
+   */
+  /** Annonce OFCO « livreur indépendant de denrées alimentaires » (art. 20 ODAlOUs). */
+  ofcoDeliveryStatus?: 'none' | 'declared' | 'verified';
+  ofcoDeliveryDeclaredAt?: string;
+  ofcoDeliveryRef?: string;
+  /** Attestation : livraison simple, aucun service ni consommation sur le lieu de livraison. */
+  noOnsiteServiceAttested?: boolean;
+  /** Traiteur titulaire d’une licence LADB : il peut livrer sous sa licence. */
+  ladbLicenceStatus?: 'none' | 'declared' | 'verified';
+  ladbLicenceRef?: string;
+  /** Cuisine privée tolérée 3 mois par l’OFCO, puis locaux adaptés. Date ISO du début d’activité. */
+  premisesKind?: 'private' | 'professional';
+  activityStartedAt?: string;
+  premisesAnnouncedAt?: string;
 };
 
 export type Dish = {

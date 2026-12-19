@@ -86,7 +86,8 @@ async function applyEvent(env: EdgeEnv, eventId: string, type: string, object: S
     }, fetchImpl, 'resolution=merge-duplicates');
     if (!wrote) return false;
     await restWrite(base, key, `orders?id=eq.${encodeURIComponent(info.orderId)}`, 'PATCH', { status: 'paid' }, fetchImpl);
-    if (info.fulfilment === 'delivery') {
+    // Livraison par le vendeur : pas de course attribuée à un coursier de la plateforme.
+    if (info.fulfilment === 'delivery' && info.deliveryBy !== 'seller') {
       await restWrite(base, key, 'courier_jobs?on_conflict=order_id', 'POST', {
         order_id: info.orderId,
         state: 'offered',

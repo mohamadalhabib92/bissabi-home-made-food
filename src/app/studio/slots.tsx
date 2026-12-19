@@ -1,9 +1,11 @@
+import { useRouter } from 'expo-router';
 import { useState } from 'react';
 import { confirmAsk } from '@/lib/confirm';
 import { useData, useL } from '@/lib/data';
 import { addDays, dayCH, dayLabel, isTime, parseDay, todayISO } from '@/lib/dates';
 import { slotUsed } from '@/lib/market';
 import type { FulfilMode } from '@/lib/model';
+import { sellerDeliveryEnabled } from '@/lib/deliveryModes';
 import { sellerKindOf, slotCapacityMax } from '@/lib/seller';
 import { uid } from '@/lib/storage';
 import { Button, Card, Chip, Empty, Field, H2, IconButton, ListItem, Muted, Row, Screen, Spacer } from '@/ui/kit';
@@ -12,6 +14,7 @@ import { View } from 'react-native';
 export default function Slots() {
   const { myCook, slots, setSlots, orders, dishes } = useData();
   const { L, lang } = useL();
+  const router = useRouter();
   const [day, setDay] = useState(dayCH(addDays(todayISO(), 2)));
   const [from, setFrom] = useState('18:30');
   const [to, setTo] = useState('20:00');
@@ -23,10 +26,12 @@ export default function Slots() {
   const date = parseDay(day);
   const c = Number(cap);
   const capMax = slotCapacityMax(sellerKindOf(myCook));
-  const err = !date ? L('Date au format JJ.MM.AAAA', 'Date as DD.MM.YYYY') : date < todayISO() ? L('Date passée', 'Past date') : !isTime(from) || !isTime(to) ? L('Heures au format HH:MM', 'Times as HH:MM') : from >= to ? L('La fin doit suivre le début', 'End must be after start') : !(c >= 1 && c <= capMax) ? L(`Capacité 1–${capMax} portions`, `Capacity 1–${capMax} portions`) : !modes.length ? L('Choisissez au moins un mode', 'Pick at least one mode') : null;
+  const canDeliver = sellerDeliveryEnabled(myCook);
+  const slotModes = canDeliver ? modes : modes.filter((m) => m !== 'delivery');
+  const err = !date ? L('Date au format JJ.MM.AAAA', 'Date as DD.MM.YYYY') : date < todayISO() ? L('Date passée', 'Past date') : !isTime(from) || !isTime(to) ? L('Heures au format HH:MM', 'Times as HH:MM') : from >= to ? L('La fin doit suivre le début', 'End must be after start') : !(c >= 1 && c <= capMax) ? L(`Capacité 1–${capMax} portions`, `Capacity 1–${capMax} portions`) : !slotModes.length ? L('Choisissez au moins un mode', 'Pick at least one mode') : null;
   const add = () => {
     if (err || !date) return;
-    const n = Array.from({ length: weeks }, (_, i) => ({ id: uid('slot_'), cookId: myCook.id, date: addDays(date, i * 7), from, to, modes, capacity: c, dishIds: [] }));
+    const n = Array.from({ length: weeks }, (_, i) => ({ id: uid('slot_'), cookId: myCook.id, date: addDays(date, i * 7), from, to, modes: slotModes, capacity: c, dishIds: [] }));
     setSlots((l) => [...l, ...n]);
   };
   const toggleMode = (m: FulfilMode) => setModes((l) => (l.includes(m) ? l.filter((x) => x !== m) : [...l, m]));
@@ -42,12 +47,14 @@ export default function Slots() {
         </Row>
         <Row wrap>
           <Chip label={L('Retrait', 'Pickup')} active={modes.includes('pickup')} onPress={() => toggleMode('pickup')} />
+          {canDeliver ? <Chip label={L('Livraison par moi', 'Delivery by me')} active={modes.includes('delivery')} onPress={() => toggleMode('delivery')} /> : null}
           {[1, 2, 4].map((w) => <Chip key={w} label={w === 1 ? L('Une fois', 'Once') : L(`${w} semaines`, `${w} weeks`)} active={weeks === w} onPress={() => setWeeks(w)} />)}
         </Row>
         {err ? <Muted>{err}</Muted> : null}
         <Spacer h={8} />
         <Button title={L('Ajouter', 'Add')} icon="add" disabled={!!err} onPress={add} />
       </Card>
+      {canDeliver ? null : <Button small variant="secondary" icon="bicycle-outline" title={L('Activer la livraison (annonce OFCO de livreur)', 'Enable delivery (OFCO delivery-person notification)')} onPress={() => router.push('/studio/delivery')} />}
       <Muted style={{ marginBottom: 8 }}>{L('Les clients ne peuvent commander qu’au moins 24 h avant le début du créneau.', 'Customers can only order at least 24 h before the slot starts.')}</Muted>
       <H2>{L('Créneaux à venir', 'Upcoming slots')}</H2>
       {mine.length ? <Card>{mine.map((s) => {

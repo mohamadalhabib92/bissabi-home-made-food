@@ -11,6 +11,8 @@ export type EdgeEnv = {
   launch?: string;
   deliveryEnabled?: string;
   courierFeeRaw?: string;
+  /** « declared » (défaut) ou « verified » : niveau exigé pour ouvrir la livraison par le vendeur. */
+  deliveryGateMin?: string;
 };
 
 export function readEnv(name: string): string | undefined {
@@ -32,6 +34,7 @@ export function edgeEnv(get: (name: string) => string | undefined = readEnv): Ed
     launch: get('LAUNCH_PAYMENTS')?.trim() ?? '',
     deliveryEnabled: get('DELIVERY_ENABLED')?.trim() ?? '',
     courierFeeRaw: get('COURIER_FEE_CENTS')?.trim() ?? '',
+    deliveryGateMin: get('DELIVERY_GATE_MIN')?.trim() ?? '',
   };
 }
 

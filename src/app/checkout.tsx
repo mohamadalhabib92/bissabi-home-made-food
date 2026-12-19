@@ -9,7 +9,9 @@ import { useData, useL } from '@/lib/data';
 import { cookIsOutsideVaud, zoneOf } from '@/lib/geo';
 import { dayLabel, hoursUntil } from '@/lib/dates';
 import { buyerVisibleSlots, launchPayment, prepareLaunchCheckout } from '@/lib/launchCheckout';
-import { courierFeeChf, deliveryChoiceAvailable, handoffOptions } from '@/lib/deliveryConfig';
+import { courierFeeChf, deliveryChoiceAvailable } from '@/lib/deliveryConfig';
+import { basisLabel, deliveryEligibility, sellerDeliveryEnabled } from '@/lib/deliveryModes';
+import { allowsLocalDemoAfterServer } from '@/lib/checkoutPayment';
 import { createServerOrder, holdClientSecret, refreshPaidStatus, serverCartReady } from '@/lib/serverCheckout';
 import { PayOrder } from '@/components/PayOrder';
 import { saleBlock } from '@/lib/saleGate';
@@ -29,7 +31,9 @@ export default function Checkout() {
   const fb = useFeedback();
   const cook = cooks.find((c) => c.id === cart.cookId);
   const requested = Array.isArray(params.mode) ? params.mode[0] : params.mode;
-  const launch = prepareLaunchCheckout(orders, cart.lines, requested);
+  // La livraison n'est offerte que si le vendeur l'a activée, que son cadre légal est rempli et qu'un tarif est défini.
+  const deliveryOk = !!cook && sellerDeliveryEnabled(cook) && deliveryChoiceAvailable();
+  const launch = prepareLaunchCheckout(orders, cart.lines, requested, deliveryOk);
   const [slotId, setSlotId] = useState<string | null>(null);
   const [name, setName] = useState(prefs.buyerName);
   const [note, setNote] = useState('');
@@ -40,18 +44,23 @@ export default function Checkout() {
   const [sheet, setSheet] = useState<{ secret: string; serverOrderId: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [launchClosed, setLaunchClosed] = useState(false);
   const lines = cart.lines.map((l) => ({ ...l, dish: dishes.find((d) => d.id === l.dishId)! })).filter((l) => l.dish);
   const portions = lines.reduce((s, l) => s + l.qty, 0);
   const lead = Math.max(MIN_LEAD_HOURS, ...lines.map((l) => l.dish.leadHours));
-  const options = useMemo(() => buyerVisibleSlots(slots)
+  const options = useMemo(() => buyerVisibleSlots(slots, deliveryOk)
     .filter((s) => s.cookId === cart.cookId && hoursUntil(s.date, s.from) >= lead)
     .filter((s) => !s.dishIds.length || lines.every((l) => s.dishIds.includes(l.dishId)))
     .map((s) => ({ s, left: s.capacity - slotUsed(s.id, orders) }))
-    .sort((a, b) => (a.s.date + a.s.from).localeCompare(b.s.date + b.s.from)), [slots, cart.cookId, lead, lines, orders]);
+    .sort((a, b) => (a.s.date + a.s.from).localeCompare(b.s.date + b.s.from)), [slots, cart.cookId, lead, lines, orders, deliveryOk]);
   if (!cook || !lines.length) return <Screen><Empty icon="bag-handle-outline" title={L('Panier vide', 'Empty cart')} action={<Button title={L('Découvrir', 'Discover')} onPress={() => router.replace('/')} />} /></Screen>;
-  const handoff = deliveryChoiceAvailable() && fulfilment === 'delivery' ? 'delivery' as const : 'pickup' as const;
-  const q = quote(lines.map((l) => ({ qty: l.qty, unitPrice: l.dish.price })), handoff, courierFeeChf());
   const slot = options.find((o) => o.s.id === slotId);
+  const slotModes: readonly string[] = slot ? slot.s.modes : [];
+  const canPickup = slotModes.includes('pickup');
+  const canDeliver = deliveryOk && slotModes.includes('delivery');
+  const handoff = canDeliver && (fulfilment === 'delivery' || !canPickup) ? 'delivery' as const : 'pickup' as const;
+  const q = quote(lines.map((l) => ({ qty: l.qty, unitPrice: l.dish.price })), handoff, courierFeeChf());
+  const basis = deliveryEligibility(cook).basis;
   const allergenKeys = [...new Set(lines.flatMap((l) => { const s = splitAllergens(l.dish); return [...s.present, ...s.traces]; }))];
   const cookOutside = cookIsOutsideVaud(cook);
   const unsellable = lines.some((l) => saleBlock(l.dish, cook));
@@ -61,6 +70,7 @@ export default function Checkout() {
     unsellable && L('Un plat du panier n’a pas les 14 allergènes déclarés, ou la checklist hygiène est incomplète.', 'A dish in the cart lacks the 14 allergen declarations, or the hygiene checklist is incomplete.'),
     belowMinimum(cook, portions) && L(`Ce traiteur demande au moins ${minPortionsOf(cook)} portions.`, `This caterer asks for at least ${minPortionsOf(cook)} portions.`),
     !slot && L('Choisissez un créneau', 'Choose a slot'),
+    slot && !canPickup && !canDeliver && L('Ce créneau n’est pas disponible', 'This slot is not available'),
     slot && slot.left < portions && L('Capacité insuffisante sur ce créneau', 'Not enough capacity on this slot'),
     !name.trim() && L('Votre prénom est requis', 'Your first name is required'),
     !ack && L('Confirmez avoir lu les allergènes', 'Confirm you read the allergens'),
@@ -68,7 +78,7 @@ export default function Checkout() {
   ].filter(Boolean) as string[];
   const submit = async () => {
     if (problems.length || !slot) return;
-    setBusy(true); setError(null);
+    setBusy(true); setError(null); setLaunchClosed(false);
     setPrefs((p) => ({ ...p, buyerName: name.trim() }));
     if (serverCartReady(cook.id, lines.map((l) => l.dishId))) {
       const remote = await createServerOrder({
@@ -89,7 +99,13 @@ export default function Checkout() {
         setSheet({ secret: remote.clientSecret, serverOrderId: remote.orderId });
         return;
       }
-      if (remote.reason !== 'launch_closed' && remote.reason !== 'device_only') {
+      if (remote.reason === 'launch_closed') {
+        setBusy(false);
+        setLaunchClosed(true);
+        setError(tr('launchClosedBody'));
+        return;
+      }
+      if (!allowsLocalDemoAfterServer(remote.reason)) {
         setBusy(false);
         setError(L('Le paiement n’a pas pu être ouvert.', 'Payment could not be started.'));
         return;
@@ -139,8 +155,8 @@ export default function Checkout() {
       {launchPayment().simulated ? <DemoBanner text={tr('paymentLaunch')} /> : null}
       {launch.offer.promptPickup ? <Notice tone="warning" title={tr('pickupOnlyTitle')} text={tr('pickupOnlyBody')} /> : null}
       {cookOutside ? <Notice tone="warning" title={tr('cookOutside')} text={tr('cookOutsideOrder')} /> : null}
-      <H2>{L('Créneau de retrait', 'Pickup slot')}</H2>
-      <Muted style={{ marginBottom: 8 }}>{L(`Retrait uniquement. Commandes au moins ${lead} h à l’avance.`, `Pickup only. Orders at least ${lead} h ahead.`)}</Muted>
+      <H2>{deliveryOk ? L('Créneau', 'Slot') : L('Créneau de retrait', 'Pickup slot')}</H2>
+      <Muted style={{ marginBottom: 8 }}>{deliveryOk ? L(`Retrait, ou livraison par le vendeur sur les créneaux qui la proposent. Commandes au moins ${lead} h à l’avance.`, `Pickup, or delivery by the seller on slots that offer it. Orders at least ${lead} h ahead.`) : L(`Retrait uniquement. Commandes au moins ${lead} h à l’avance.`, `Pickup only. Orders at least ${lead} h ahead.`)}</Muted>
       {options.length ? options.map(({ s, left }) => {
         const on = s.id === slotId; const full = left < portions;
         return (
@@ -152,10 +168,11 @@ export default function Checkout() {
         );
       }      ) : <Notice tone="warning" title={L('Aucun créneau de retrait', 'No pickup slot')} text={L('Revenez plus tard, ou choisissez un autre plat. Les commandes déjà enregistrées restent en l’état.', 'Come back later, or pick another dish. Orders already saved stay as they are.')} />}
       <Spacer />
-      {deliveryChoiceAvailable() ? <Segmented label={L('Remise', 'Handoff')} options={handoffOptions(L)} value={fulfilment} onChange={setFulfilment} /> : null}
+      {canDeliver && canPickup ? <Segmented label={L('Remise', 'Handoff')} options={[{ value: 'pickup' as const, label: L('Retrait', 'Pickup') }, { value: 'delivery' as const, label: L('Livraison (Vaud)', 'Delivery (Vaud)') }]} value={handoff} onChange={setFulfilment} /> : null}
+      {handoff === 'delivery' ? <Notice tone="info" title={L(`Livraison par ${cook.name}`, `Delivery by ${cook.name}`)} text={L(`Livraison ${basisLabel(basis, L)}. Livraison simple : pas de service ni de consommation sur le lieu de livraison. Bissabi ne livre pas.`, `Delivery ${basisLabel(basis, L)}. Plain delivery: no service or consumption at the delivery address. Bissabi does not deliver.`)} /> : null}
       {handoff === 'delivery' ? <Field label={L('Adresse dans le canton de Vaud', 'Address in canton de Vaud')} value={address} onChangeText={setAddress} /> : null}
       <Field label={L('Prénom', 'First name')} value={name} onChangeText={setName} autoComplete="given-name" />
-      <Muted style={{ marginBottom: 12 }}>{L('L’adresse exacte de retrait vous est communiquée après acceptation.', 'The exact pickup address is shared after acceptance.')}</Muted>
+      {handoff === 'pickup' ? <Muted style={{ marginBottom: 12 }}>{L('L’adresse exacte de retrait vous est communiquée après acceptation.', 'The exact pickup address is shared after acceptance.')}</Muted> : null}
       <Field label={L('Note au cuisinier (facultatif)', 'Note to the cook (optional)')} value={note} onChangeText={setNote} multiline placeholder={L('Allergie, interphone…', 'Allergy, buzzer…')} />
       <Card>
         <H2>{L('Récapitulatif', 'Summary')}</H2>
@@ -166,7 +183,7 @@ export default function Checkout() {
       <Toggle label={allergenKeys.length ? L(`J’ai lu les allergènes : ${allergenKeys.length} déclaré(s) dans ma commande`, `I read the allergens: ${allergenKeys.length} declared in my order`) : L('J’ai lu les informations allergènes', 'I read the allergen information')} value={ack} onChange={setAck} />
       {launchPayment().simulated ? <Toggle label={L('Démo : simuler un refus de carte', 'Demo: simulate a card decline')} value={demoFail} onChange={setDemoFail} hint={L('Pour tester la gestion d’échec de paiement. Aucun débit.', 'To test payment-failure handling. No charge.')} /> : null}
       {problems.length ? <Muted style={{ marginBottom: 8 }}>{problems.join(' · ')}</Muted> : null}
-      {error ? <Notice tone="danger" title={error} /> : null}
+      {launchClosed ? <Notice tone="danger" title={tr('launchClosedTitle')} text={tr('launchClosedBody')} /> : error ? <Notice tone="danger" title={error} /> : null}
       {sheet ? <PayOrder clientSecret={sheet.secret} onDone={finishSheet} /> : <Button icon="lock-closed-outline" title={`${launchPayment().simulated ? L('Payer (simulation)', 'Pay (simulation)') : L('Payer', 'Pay')} · CHF ${q.total.toFixed(2)}`} disabled={!!problems.length} loading={busy} onPress={submit} />}
       <Muted style={{ marginTop: 8, fontSize: 12 }}>{tr('paymentLaunch')}</Muted>
     </Screen>

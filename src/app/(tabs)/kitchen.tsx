@@ -6,6 +6,7 @@ import { checklistDone } from '@/lib/cookutil';
 import { activeDishesMissingPublish } from '@/lib/dishPublish';
 import { useData, useL } from '@/lib/data';
 import { dayLabel, todayISO } from '@/lib/dates';
+import { sellerDeliveryEnabled } from '@/lib/deliveryModes';
 import { chf } from '@/lib/pricing';
 import { STATUS_LABEL } from '@/lib/status';
 import { Badge, Body, Button, Card, DemoBanner, Empty, H1, H2, ListItem, Muted, Notice, Row, Screen, Spacer, Stat } from '@/ui/kit';
@@ -74,6 +75,7 @@ export default function Kitchen() {
         <ListItem icon="calendar-outline" title={L('Créneaux de retrait / livraison', 'Pickup / delivery slots')} subtitle={`${mySlots.length} ${L('à venir', 'upcoming')}`} onPress={() => router.push('/studio/slots')} />
         <ListItem icon="cart-outline" title={L('Liste de courses (CSV)', 'Shopping list (CSV)')} subtitle={L('Ingrédients agrégés par période', 'Ingredients aggregated by period')} onPress={() => router.push('/studio/shopping')} />
         <ListItem icon="wallet-outline" title={L('Gains & historique', 'Earnings & history')} subtitle={L('Commission visible, export CSV', 'Visible commission, CSV export')} onPress={() => router.push('/studio/earnings')} />
+        <ListItem icon="bicycle-outline" title={L('Livraison et annonces OFCO', 'Delivery and OFCO notifications')} subtitle={sellerDeliveryEnabled(myCook) ? L('Livraison activée', 'Delivery on') : L('Retrait. Livraison après annonce de livreur à l’OFCO', 'Pickup. Delivery after the OFCO delivery-person notification')} onPress={() => router.push('/studio/delivery')} />
         <ListItem icon="shield-checkmark-outline" title={L('Checklist hygiène', 'Hygiene checklist')} subtitle={ready ? L('Complétée (auto-déclaration)', 'Completed (self-declared)') : L('À compléter', 'To complete')} onPress={() => router.push('/studio/checklist')} />
         <ListItem icon="document-text-outline" title={L('Conformité & prochaines étapes', 'Compliance & next steps')} onPress={() => router.push('/compliance')} />
       </Card>

@@ -30,6 +30,7 @@ function Nav() {
       <Stack.Screen name="studio/checklist" options={{ title: L('Checklist hygiène', 'Hygiene checklist') }} />
       <Stack.Screen name="studio/dish/[id]" options={{ title: L('Plat', 'Dish') }} />
       <Stack.Screen name="studio/slots" options={{ title: L('Créneaux', 'Slots') }} />
+      <Stack.Screen name="studio/delivery" options={{ title: L('Livraison et annonces', 'Delivery and notifications') }} />
       <Stack.Screen name="studio/order/[id]" options={{ title: L('Commande reçue', 'Incoming order') }} />
       <Stack.Screen name="studio/shopping" options={{ title: L('Liste de courses', 'Shopping list') }} />
       <Stack.Screen name="studio/earnings" options={{ title: L('Gains', 'Earnings') }} />
